@@ -116,6 +116,10 @@ class MainWindow(QMainWindow):
         actions.addWidget(stop_button)
         layout.addLayout(actions)
 
+        online_button = QPushButton("Scan with VirusTotal")
+        online_button.clicked.connect(self.scan_with_virustotal)
+        layout.addWidget(online_button)
+
         self.log = QTextEdit()
         self.log.setReadOnly(True)
         self.log.setPlaceholderText("Lightning Security scan results and detection events appear here.")
