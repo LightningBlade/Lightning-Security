@@ -1,23 +1,48 @@
 # Lightning Security ⚡
 
-Free, open-source Windows security companion. It complements Microsoft Defender and Windows Firewall; it does not replace or disable them.
+Lightning Security is an early-stage Windows security project. The current development branch adds a **separate local file-detection engine**; it does not use Microsoft Defender to perform those scans.
 
-## Early-access features
-- PySide6 desktop dashboard.
-- Read-only Microsoft Defender and Windows Firewall status.
-- On-demand folder scanning with a user-selected YARA rules file (optional dependency).
-- Open Windows Security shortcut.
-- Standard Windows uninstaller through Settings > Apps or Control Panel. Normal-mode uninstall; no Safe Mode required.
-- GitHub Actions build pipeline for a Windows installer.
-- Ed25519 signed-manifest verification foundation (not a production auto-updater).
+## Independent engine currently implemented
 
-## Important limits
-This is not yet a full antivirus, EDR, ransomware blocker, phishing filter, or firewall manager. Real-time threat prevention, quarantine/restore, automatic remediation, firewall rule editing, scheduled scans, cloud reputation and production auto-updates are not implemented. Keep Microsoft Defender and Windows Firewall enabled. Do not rely on this app as your only security product.
+- Local file hashing with SHA-256.
+- Exact hash matching against a user-managed local JSON signature database.
+- Detection of the harmless EICAR antivirus test file (for testing the detection path only).
+- On-demand folder scanning.
+- Opt-in real-time monitoring of a folder using filesystem change notifications.
+- Detection events are reported in the Lightning Security UI. Files are not silently deleted or moved.
+
+### Important: honest capability limits
+
+This is an initial detection-engine foundation, **not a production antivirus**. The repository does not yet ship a maintained malware signature feed, cloud reputation, unpacking, behavioral analysis, exploit protection, ransomware protection, automatic remediation, or a secure automatic quarantine/restore workflow. An empty hash database detects no ordinary malware. EICAR detection only proves the test path works; it does not prove malware protection.
+
+The current real-time monitor watches only the folder the user selects, and it scans files after create/modify events. It is not a kernel minifilter and cannot guarantee interception of every file operation.
+
+**The product does not yet include its own firewall.** The previous read-only Windows Firewall status integration is no longer presented as Lightning Security firewall protection. A true independent Windows firewall requires a separately designed and signed Windows Filtering Platform component/service, carefully tested rules, fail-safe behavior, and a proper installer. This branch does not disable or replace Windows Firewall or Microsoft Defender.
+
+Keep Windows security protections enabled. Do not install this development build as your only security product, and do not test it with real malware.
+
+## Local signature database
+
+The engine looks for:
+
+`%LOCALAPPDATA%\LightningSecurity\signatures.json`
+
+The file format is a JSON object mapping a 64-character SHA-256 digest to a descriptive signature name:
+
+```json
+{
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "Example.Test.Signature"
+}
+```
+
+The example digest above is not a real malware signature. Only add hashes from a trusted, maintained source. The project currently does not download or update signatures automatically.
 
 ## Compatibility
-Targets Windows 10 and 11. It does not claim support for every historical Windows version. Windows 7/8 are unsupported.
 
-## Build
+Targets Windows 10 and 11. Windows 7/8 are unsupported.
+
+## Build and test
+
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -25,13 +50,20 @@ pip install -r requirements-build.txt
 python -m pytest -q
 pyinstaller --noconfirm --clean lightning-security.spec
 ```
+
 Install Inno Setup 6, then run `iscc installer\LightningSecurity.iss`.
 
 ## GitHub Actions
-Push to main to build an installer artifact. Push a tag such as `v0.2.0` to publish a GitHub Release. The EXE is not code-signed yet; SmartScreen may warn until a trusted code-signing certificate is configured.
 
-## Uninstall
-Use Windows Settings > Apps > Installed apps > Lightning Security > Uninstall, or Control Panel > Programs and Features. Inno Setup's normal uninstaller removes this app's files and shortcuts only. It does not modify Defender, Windows Firewall policies, drivers, system files, or recovery settings. Close the app if Windows reports files in use. No Safe Mode is required.
+Push to `main` to build an installer artifact. Push a tag such as `v0.3.0` to publish a GitHub Release. The EXE is not code-signed; SmartScreen may warn until a trusted code-signing certificate is configured.
 
-## Safe update policy
-The update module verifies an Ed25519-signed manifest and fails closed without a configured public key. It does not install updates yet. Production updates require signed releases, SHA-256 and Authenticode verification, staged replacement, rollback and privilege separation.
+## Roadmap before any replacement claim
+
+1. Maintained and authenticated threat-intelligence/signature update pipeline.
+2. Robust scanning for common executable and document formats, with resource limits and parser isolation.
+3. User-confirmed quarantine and tested restore/recovery.
+4. A Windows service for reliable monitoring, with tamper resistance and safe upgrades.
+5. A separately engineered Windows Filtering Platform firewall component and signed driver if required.
+6. Independent security review, adversarial testing, false-positive evaluation, and signed production releases.
+
+Until these are complete and independently tested, Lightning Security must be described as experimental security software, not a Defender replacement.
