@@ -2,7 +2,7 @@ from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QMessageBox, QFileDialog, QTextEdit
 )
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QThread, Signal, QTimer
 from .engine import RealtimeMonitor, load_hash_signatures, scan_path
 from .security import windows_supported
 from .virustotal import VirusTotalError, lookup_hash, upload_and_wait
@@ -158,6 +158,7 @@ class MainWindow(QMainWindow):
         ok, message = windows_supported()
         self.os.setText(message)
         self.status.setText("READY" if ok else "UNSUPPORTED")
+        QTimer.singleShot(5000, self.check_updates)
         try:
             signatures = load_hash_signatures()
             self.engine_card.value_label.setText(f"Active · {len(signatures)} local hash signatures + EICAR test detection")
