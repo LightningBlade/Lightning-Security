@@ -1,5 +1,5 @@
 #define AppName "Lightning Security"
-#define AppVersion "0.2.0"
+#define AppVersion "0.3.0"
 [Setup]
 AppId={{B8E4F2A1-9A31-4D4D-9E22-1B75A0C0F001}
 AppName={#AppName}

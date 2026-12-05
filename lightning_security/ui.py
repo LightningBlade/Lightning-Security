@@ -2,10 +2,12 @@ from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QMessageBox, QFileDialog, QTextEdit
 )
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QThread, Signal, QTimer
 from .engine import RealtimeMonitor, load_hash_signatures, scan_path
 from .security import windows_supported
 from .virustotal import VirusTotalError, lookup_hash, upload_and_wait
+from .auto_updater import check_for_update, download_verified_update
+import os
 
 STYLE = """QMainWindow,QWidget{background:#0b1020;color:#e8efff;font-family:'Segoe UI'}
 QLabel#muted{color:#91a0bd}
@@ -54,6 +56,16 @@ class VirusTotalWorker(QThread):
             self.failed.emit(str(exc))
 
 
+class UpdateWorker(QThread):
+    completed = Signal(object)
+    failed = Signal(str)
+    def run(self):
+        try:
+            self.completed.emit(check_for_update("0.3.0"))
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
 class MainWindow(QMainWindow):
     threat_event = Signal(object)
 
@@ -67,6 +79,7 @@ class MainWindow(QMainWindow):
         self.watch_folder = None
         self.scan_worker = None
         self.vt_worker = None
+        self.update_worker = None
         self.threat_event.connect(self.show_finding)
 
         root = QWidget()
@@ -120,6 +133,11 @@ class MainWindow(QMainWindow):
         online_button.clicked.connect(self.scan_with_virustotal)
         layout.addWidget(online_button)
 
+        update_button = QPushButton("Check for updates")
+        update_button.setObjectName("secondary")
+        update_button.clicked.connect(self.check_updates)
+        layout.addWidget(update_button)
+
         self.log = QTextEdit()
         self.log.setReadOnly(True)
         self.log.setPlaceholderText("Lightning Security scan results and detection events appear here.")
@@ -140,6 +158,7 @@ class MainWindow(QMainWindow):
         ok, message = windows_supported()
         self.os.setText(message)
         self.status.setText("READY" if ok else "UNSUPPORTED")
+        QTimer.singleShot(5000, self.check_updates)
         try:
             signatures = load_hash_signatures()
             self.engine_card.value_label.setText(f"Active · {len(signatures)} local hash signatures + EICAR test detection")
@@ -170,6 +189,40 @@ class MainWindow(QMainWindow):
         self.scan_worker.completed.connect(self.scan_completed)
         self.scan_worker.failed.connect(self.scan_failed)
         self.scan_worker.start()
+
+    def check_updates(self):
+        self.status.setText("CHECKING FOR UPDATES")
+        self.update_worker = UpdateWorker()
+        self.update_worker.completed.connect(self.update_check_completed)
+        self.update_worker.failed.connect(self.update_check_failed)
+        self.update_worker.start()
+
+    def update_check_completed(self, update):
+        self.status.setText("READY")
+        if not update:
+            QMessageBox.information(self, "Lightning Security", "You are using the latest version.")
+            return
+        answer = QMessageBox.question(
+            self, "Update available",
+            f"Lightning Security {update['version']} is available. Download and verify the installer now?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            installer = download_verified_update(update)
+            answer = QMessageBox.question(
+                self, "Installer verified",
+                "The signed manifest and SHA-256 were verified. Run the installer now? Windows may ask for administrator permission.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if answer == QMessageBox.Yes:
+                os.startfile(str(installer), "runas")
+                self.close()
+        except Exception as exc:
+            QMessageBox.warning(self, "Update failed", str(exc))
+
+    def update_check_failed(self, message):
+        self.status.setText("READY")
+        QMessageBox.warning(self, "Update check failed", message)
 
     def scan_with_virustotal(self):
         path, _ = QFileDialog.getOpenFileName(self, "Choose a file for online reputation scan")
