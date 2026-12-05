@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lightning Security Cloud</title><style>
+:root{color-scheme:dark;font-family:Inter,Segoe UI,Arial;background:#0b1020;color:#e8edf8}*{box-sizing:border-box}
+body{margin:0}.top{padding:22px 5%;border-bottom:1px solid #26324b;display:flex;justify-content:space-between;align-items:center;background:#10182b}
+.brand{font-weight:800;font-size:20px}.brand span{color:#65d6ad}.wrap{max-width:1100px;margin:36px auto;padding:0 20px}
+h1{font-size:30px;margin:0 0 8px}.muted{color:#9eabc4}.panel,.tile{background:#121d33;border:1px solid #293754;border-radius:14px;padding:22px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:24px 0}.num{font-size:30px;font-weight:750;margin-top:10px}
+input,button{font:inherit;border-radius:9px;padding:12px;border:1px solid #354666;background:#0d1629;color:#fff}
+button{background:#176e5b;border:0;font-weight:700;cursor:pointer}button.secondary{background:#263653}
+form{display:flex;gap:10px;max-width:450px}form input{flex:1;min-width:0}.hidden{display:none}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:13px 10px;border-bottom:1px solid #293754;font-size:14px}
+.status{color:#65d6ad}.offline{color:#ffbd69}.notice{margin-top:12px;color:#ffbd69;white-space:pre-wrap}
+@media(max-width:600px){form{flex-direction:column}th,td{padding:9px 5px;font-size:12px}}
+</style></head><body>
+<header class="top"><div class="brand">⚡ LIGHTNING <span>SECURITY</span></div><div class="muted">Cloud Control · Preview</div></header>
+<main class="wrap"><h1>Security Command Center</h1><p class="muted">Monitor enrolled Windows devices from one secure dashboard.</p>
+<section id="login" class="panel"><h2>Administrator sign in</h2><form id="loginForm"><input id="password" type="password" placeholder="Administrator password" required autocomplete="current-password"><button>Sign in</button></form><div id="loginMsg" class="notice"></div></section>
+<section id="app" class="hidden">
+<div class="tiles"><div class="tile"><div class="muted">Enrolled devices</div><div class="num" id="total">0</div></div><div class="tile"><div class="muted">Online devices</div><div class="num status" id="online">0</div></div><div class="tile"><div class="muted">Offline devices</div><div class="num" id="offline">0</div></div></div>
+<div class="panel"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2>Managed devices</h2><button class="secondary" id="refresh">Refresh</button></div>
+<form id="addForm"><input id="deviceName" placeholder="New device name" required><button>Enroll device</button></form><div id="enrollMsg" class="notice"></div>
+<table><thead><tr><th>Device</th><th>Operating system</th><th>Connection</th><th>Last seen</th></tr></thead><tbody id="devices"><tr><td colspan="4" class="muted">No devices loaded.</td></tr></tbody></table></div>
+<p class="muted">Device telemetry is limited to reported system/security status. This dashboard does not yet provide malware detection, remote control, or remediation.</p><button class="secondary" id="logout">Sign out</button>
+</section></main>
+<script>
+let token=sessionStorage.getItem("ls_token")||"";
+const $=id=>document.getElementById(id);
+function auth(){ $("login").classList.toggle("hidden",!!token);$("app").classList.toggle("hidden",!token);if(token)load();}
+async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{"Content-Type":"application/json","Authorization:":"","Authorization":token?"Bearer "+token:"",...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.detail||"Request failed");return d;}
+$("loginForm").onsubmit=async e=>{e.preventDefault();$("loginMsg").textContent="";try{const d=await api("/api/login",{method:"POST",body:JSON.stringify({password:$("password").value})});token=d.access_token;sessionStorage.setItem("ls_token",token);$("password").value="";auth();}catch(x){$("loginMsg").textContent=x.message;}};
+async function load(){try{const d=await api("/api/devices");const list=d.devices;$("total").textContent=list.length;$("online").textContent=list.filter(x=>x.status==="online").length;$("offline").textContent=list.filter(x=>x.status!=="online").length;$("devices").innerHTML=list.length?list.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.os)+'</td><td class="'+(x.status==="online"?"status":"offline")+'">'+x.status+'</td><td>'+ (x.last_seen?new Date(x.last_seen*1000).toLocaleString():"Never")+'</td></tr>').join(""):'<tr><td colspan="4" class="muted">No devices enrolled yet.</td></tr>';}catch(e){$("loginMsg").textContent=e.message;if(e.message.includes("session")||e.message.includes("Invalid"))logout();}}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+$("addForm").onsubmit=async e=>{e.preventDefault();try{const d=await api("/api/devices",{method:"POST",body:JSON.stringify({name:$("deviceName").value,os:"Windows"})});$("enrollMsg").textContent="Device token (copy now; shown once):\n"+d.device_token+"\nStore it securely on that Windows device."; $("deviceName").value="";load();}catch(x){$("enrollMsg").textContent=x.message;}};
+function logout(){token="";sessionStorage.removeItem("ls_token");auth();}$("logout").onclick=logout;$("refresh").onclick=load;auth();
+</script></body></html>
