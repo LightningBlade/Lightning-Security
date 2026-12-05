@@ -31,6 +31,26 @@ jobs:
       - name: Build installer
         shell: cmd
         run: iscc installer\\LightningSecurity.iss
+      - name: Create signed update manifest
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          UPDATE_PRIVATE_KEY: ${{ secrets.LIGHTNING_UPDATE_PRIVATE_KEY_B64 }}
+          RELEASE_VERSION: ${{ github.ref_name }}
+        shell: pwsh
+        run: |
+          if (-not $env:UPDATE_PRIVATE_KEY) { throw "Missing LIGHTNING_UPDATE_PRIVATE_KEY_B64 repository secret. Refusing to publish an unsigned update." }
+          $env:RELEASE_VERSION = $env:RELEASE_VERSION.TrimStart('v')
+          @'
+          import os, json, base64, hashlib
+          from pathlib import Path
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+          installer = Path("dist-installer/LightningSecurity-Setup.exe")
+          if not installer.exists(): raise SystemExit("Installer missing")
+          manifest = json.dumps({"version": os.environ["RELEASE_VERSION"], "installer": installer.name, "sha256": hashlib.sha256(installer.read_bytes()).hexdigest()}, sort_keys=True, separators=(",", ":")).encode()
+          key = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ["UPDATE_PRIVATE_KEY"], validate=True))
+          Path("dist-installer/update-manifest.json").write_bytes(manifest)
+          Path("dist-installer/update-manifest.sig").write_text(base64.b64encode(key.sign(manifest)).decode(), encoding="ascii")
+          '@ | python -
       - uses: actions/upload-artifact@v4
         with:
           name: LightningSecurity-Windows-Installer
