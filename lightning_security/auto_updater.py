@@ -11,7 +11,7 @@ import requests
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 RELEASE_API = "https://api.github.com/repos/LightningBlade/Lightning-Security/releases/latest"
-PUBLIC_KEY_B64 = "ZygXheJWZyixr5NJgqAC6SsLdQYUzhtL/muDeBZUY9Y="
+PUBLIC_KEY_B64 = "UbWJIWZe59uf12fcPrIvrS+902Vk+N8++zy9qziUeLc="
 TIMEOUT = (10, 60)
 
 class UpdateError(RuntimeError):
