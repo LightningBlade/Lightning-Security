@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import QThread, Signal
 from .engine import RealtimeMonitor, load_hash_signatures, scan_path
 from .security import windows_supported
+from .virustotal import VirusTotalError, lookup_hash, upload_and_wait
 
 STYLE = """QMainWindow,QWidget{background:#0b1020;color:#e8efff;font-family:'Segoe UI'}
 QLabel#muted{color:#91a0bd}
@@ -29,6 +30,30 @@ class ScanWorker(QThread):
             self.failed.emit(str(exc))
 
 
+class VirusTotalWorker(QThread):
+    completed = Signal(object)
+    missing = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, path, upload=False):
+        super().__init__()
+        self.path = path
+        self.upload = upload
+
+    def run(self):
+        try:
+            if self.upload:
+                result = upload_and_wait(self.path)
+            else:
+                result = lookup_hash(self.path)
+            if result is None:
+                self.missing.emit(self.path)
+            else:
+                self.completed.emit(result)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
 class MainWindow(QMainWindow):
     threat_event = Signal(object)
 
@@ -41,6 +66,7 @@ class MainWindow(QMainWindow):
         self.monitor = None
         self.watch_folder = None
         self.scan_worker = None
+        self.vt_worker = None
         self.threat_event.connect(self.show_finding)
 
         root = QWidget()
@@ -99,7 +125,9 @@ class MainWindow(QMainWindow):
             "Development build: built-in detection currently covers the EICAR test file "
             "and exact SHA-256 signatures in a local database. It is not a complete antivirus. "
             "Monitoring reports events but does not automatically delete or quarantine files. "
-            "Keep Windows security protections enabled until this product has been independently tested."
+            "Online VirusTotal checks require a personal API key. Hash lookups do not upload files. " 
+            "Uploading a file sends its contents to VirusTotal and may share it with security partners; " 
+            "the app asks before uploading. Keep Windows security protections enabled until this product has been independently tested."
         )
         note.setObjectName("muted")
         note.setWordWrap(True)
@@ -138,6 +166,62 @@ class MainWindow(QMainWindow):
         self.scan_worker.completed.connect(self.scan_completed)
         self.scan_worker.failed.connect(self.scan_failed)
         self.scan_worker.start()
+
+    def scan_with_virustotal(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Choose a file for online reputation scan")
+        if not path:
+            return
+        self.status.setText("CHECKING VIRUSTOTAL")
+        self.log.append("Checking VirusTotal for file hash (file contents are not uploaded in this step): " + path)
+        self.vt_worker = VirusTotalWorker(path)
+        self.vt_worker.completed.connect(self.virustotal_completed)
+        self.vt_worker.missing.connect(self.virustotal_hash_missing)
+        self.vt_worker.failed.connect(self.virustotal_failed)
+        self.vt_worker.start()
+
+    def virustotal_hash_missing(self, path):
+        self.status.setText("WAITING FOR CONSENT")
+        answer = QMessageBox.question(
+            self,
+            "File not found on VirusTotal",
+            "VirusTotal has no existing report for this file.\n\n"
+            "Do you want to upload the file contents to VirusTotal for analysis?\n\n"
+            "IMPORTANT: Submitted files may be shared with VirusTotal security partners "
+            "and the security community. Do not upload private, confidential, or sensitive files. "
+            "The upload limit in this version is 32 MiB.",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            self.status.setText("READY")
+            self.log.append("VirusTotal upload cancelled. No file contents were sent.")
+            return
+        self.status.setText("UPLOADING TO VIRUSTOTAL")
+        self.vt_worker = VirusTotalWorker(path, upload=True)
+        self.vt_worker.completed.connect(self.virustotal_completed)
+        self.vt_worker.failed.connect(self.virustotal_failed)
+        self.vt_worker.start()
+
+    def virustotal_completed(self, result):
+        self.status.setText("READY")
+        self.log.append(
+            "VirusTotal report: "
+            f"{result['malicious']} malicious, {result['suspicious']} suspicious, "
+            f"{result['undetected']} undetected, {result['total']} engines reporting."
+        )
+        self.log.append("SHA-256: " + result["sha256"])
+        if result["detections"]:
+            for detection in result["detections"]:
+                self.log.append(
+                    f"  {detection['engine']}: {detection['category']} — {detection['result']}"
+                )
+        else:
+            self.log.append("No malicious/suspicious detections reported. This is not a guarantee the file is safe.")
+        self.log.append("VirusTotal report ID: " + result["permalink"])
+
+    def virustotal_failed(self, message):
+        self.status.setText("READY")
+        QMessageBox.warning(self, "VirusTotal scan failed", message)
 
     def scan_completed(self, summary):
         self.status.setText("READY")
