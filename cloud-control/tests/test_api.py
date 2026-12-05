@@ -9,6 +9,7 @@ class CloudApiTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         cloud.DB = os.path.join(self.tmp.name, "test.db")
         cloud.TOKEN_SECRET = "test-secret-that-is-long-enough-for-signing"
+        cloud.TOKEN_SECRET_CONFIGURED = True
         cloud.ADMIN_PASSWORD = "test-admin-password"
         cloud.init_db()
         self.client = TestClient(cloud.app, base_url="http://127.0.0.1")
