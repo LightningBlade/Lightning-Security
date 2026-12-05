@@ -11,7 +11,7 @@ class CloudApiTests(unittest.TestCase):
         cloud.TOKEN_SECRET = "test-secret-that-is-long-enough-for-signing"
         cloud.ADMIN_PASSWORD = "test-admin-password"
         cloud.init_db()
-        self.client = TestClient(cloud.app)
+        self.client = TestClient(cloud.app, base_url="http://127.0.0.1")
         login = self.client.post("/api/login", json={"password": cloud.ADMIN_PASSWORD})
         self.assertEqual(login.status_code, 200)
         self.headers = {"Authorization": "Bearer " + login.json()["access_token"]}
