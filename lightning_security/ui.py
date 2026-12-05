@@ -61,7 +61,7 @@ class UpdateWorker(QThread):
     failed = Signal(str)
     def run(self):
         try:
-            self.completed.emit(check_for_update("0.2.1"))
+            self.completed.emit(check_for_update("0.3.0"))
         except Exception as exc:
             self.failed.emit(str(exc))
 
