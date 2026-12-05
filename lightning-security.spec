@@ -1,6 +1,6 @@
 from PyInstaller.utils.hooks import collect_submodules
 
-hidden = collect_submodules("cryptography")
+hidden = collect_submodules("cryptography") + collect_submodules("watchdog")
 a = Analysis(
     ["run_lightning_security.py"],
     pathex=["."],
