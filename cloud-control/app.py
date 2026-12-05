@@ -16,8 +16,9 @@ ROOT = Path(__file__).resolve().parent
 DB = Path(os.getenv("LS_DB_PATH", str(ROOT / "lightning_cloud.db")))
 ADMIN_PASSWORD = os.getenv("LS_ADMIN_PASSWORD", "")
 TOKEN_SECRET = os.getenv("LS_TOKEN_SECRET", "")
-if len(TOKEN_SECRET) < 32:
-    TOKEN_SECRET = secrets.token_urlsafe(48)  # local preview only; set a persistent secret in production
+TOKEN_SECRET_CONFIGURED = len(TOKEN_SECRET) >= 32
+if not TOKEN_SECRET_CONFIGURED:
+    TOKEN_SECRET = secrets.token_urlsafe(48)  # local preview only; login stays disabled until configured
 app = FastAPI(title="Lightning Security Cloud API", version="0.2.0")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
@@ -113,7 +114,7 @@ def health():
 
 @app.post("/api/login")
 def login(body: Login):
-    if not ADMIN_PASSWORD or len(TOKEN_SECRET) < 32:
+    if not ADMIN_PASSWORD or not TOKEN_SECRET_CONFIGURED:
         raise HTTPException(503, "Server administrator password and persistent token secret must be configured")
     if not hmac.compare_digest(body.password.encode(), ADMIN_PASSWORD.encode()):
         raise HTTPException(401, "Incorrect password")
