@@ -21,6 +21,30 @@ The current real-time monitor watches only the folder the user selects, and it s
 
 Keep Windows security protections enabled. Do not install this development build as your only security product, and do not test it with real malware.
 
+## Online VirusTotal scanner
+
+The desktop app includes an optional **Scan with VirusTotal** action.
+
+- Requires a personal VirusTotal API key in the `VT_API_KEY` environment variable.
+- The app calculates the file's SHA-256 and checks VirusTotal for an existing report first. A hash lookup sends the hash, not the file contents.
+- If no report exists, the app asks for explicit permission before uploading the file.
+- This build limits uploads to 32 MiB and displays analysis counts and individual engine detections inside the app.
+- VirusTotal submissions may be shared with VirusTotal's security partners/community. Do not upload confidential, private, regulated, or sensitive files. A clean result is not proof that a file is safe.
+- API access is subject to VirusTotal's terms, quotas, and account permissions. The API key is read from the environment and is not embedded in the executable or sent to GitHub.
+
+### Configure the VirusTotal API key on Windows
+
+1. Create/sign in to a VirusTotal account and obtain an API key from your account profile.
+2. Open PowerShell and run:
+
+   ```powershell
+   setx VT_API_KEY "PASTE_YOUR_API_KEY_HERE"
+   ```
+
+3. Close and reopen Lightning Security so it receives the new environment variable.
+
+Do not paste your API key into chat, source code, screenshots, or GitHub. If the API key is missing or invalid, online scanning displays an error; local scanning remains available.
+
 ## Local signature database
 
 The engine looks for:
