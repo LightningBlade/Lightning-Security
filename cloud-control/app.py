@@ -22,10 +22,23 @@ if not TOKEN_SECRET_CONFIGURED:
 app = FastAPI(title="Lightning Security Cloud API", version="0.2.0")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
+from contextlib import contextmanager
+
+@contextmanager
 def connect():
+    """Open a SQLite connection for one unit of work and always close it.
+
+    sqlite3.Connection's built-in context manager handles commit/rollback,
+    but does not close the connection. Explicitly close it so Windows can
+    release database files after requests and tests finish.
+    """
     c = sqlite3.connect(DB, timeout=10)
     c.row_factory = sqlite3.Row
-    return c
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
 
 def init_db():
     with connect() as c:
